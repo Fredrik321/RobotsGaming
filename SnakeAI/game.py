@@ -1,7 +1,7 @@
 
 import pygame
 import random
-
+import config
 # Game settings
 WIDTH = 600
 HEIGHT = 600
@@ -179,7 +179,7 @@ class SnakeGame:
             self.snake[0][1] + dy
         )
 
-        reward = -0.01
+        reward = config.move_loss
         game_over = False
 
         ate_food = new_head == self.food
@@ -195,7 +195,7 @@ class SnakeGame:
             y < 0 or y >= self.height or
             new_head in body_to_check
         ):
-            reward = -10
+            reward = config.death_loss
             game_over = True
 
             return reward, game_over, self.score
@@ -205,7 +205,7 @@ class SnakeGame:
 
         if ate_food:
 
-            reward = 10
+            reward = config.apple_reward
             self.score += 1
             self.steps_since_food = 0
 
@@ -222,7 +222,7 @@ class SnakeGame:
 
         # Prevent endless wandering
         if self.steps_since_food > 100 * len(self.snake):
-            reward = -10
+            reward = config.death_loss
             game_over = True
 
         return reward, game_over, self.score

@@ -7,7 +7,7 @@ from datetime import datetime
 
 import matplotlib.pyplot as plt
 import torch
-
+import config
 from game import SnakeGame
 from agent import Agent
 
@@ -34,7 +34,7 @@ def parse_args():
     parser.add_argument(
         "--episodes",
         type=int,
-        default=5000,
+        default=config.epochs,
         help="Number of episodes to train."
     )
 
@@ -73,7 +73,9 @@ def plot_training(scores, average_scores, epsilon_history, filename):
     plt.close(fig)
 
 
-def train(device=None, episodes=5000):
+
+print (config.epochs)
+def train(device=None, episodes=config.epochs):
 
     start_time = time.time()
 

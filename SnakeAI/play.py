@@ -5,7 +5,7 @@ import pygame
 from game import SnakeGame
 from agent import Agent
 
-model_path = "models/Iota_Iron/model.pth"
+model_path = "models/Kappa_Diamond/model.pth"
 
 
 def parse_args():
