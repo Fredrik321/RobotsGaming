@@ -11,10 +11,8 @@ import config
 from game import SnakeGame
 from agent import Agent
 
-# The grid grows by this factor (1.2 = +20%) once
-# 1/5 of the episodes have been trained
-GRID_EXPANSION_FACTOR = 1.2
-
+# Score window size for calculating the average score
+window_size = 100
 
 def parse_args():
 
@@ -74,7 +72,6 @@ def plot_training(scores, average_scores, epsilon_history, filename):
 
 
 
-print (config.epochs)
 def train(device=None, episodes=config.epochs):
 
     start_time = time.time()
@@ -129,9 +126,9 @@ def train(device=None, episodes=config.epochs):
         scores.append(score)
         epsilon_history.append(agent.epsilon)
 
-        total_score += score
 
-        average_score = total_score / episode
+
+        average_score = sum(scores[-window_size:]) / len(scores[-window_size:])
         average_scores.append(average_score)
 
         if score > record:
@@ -159,13 +156,13 @@ def train(device=None, episodes=config.epochs):
             )
 
         # Expand the grid once 1/5 of the episodes have passed
-        if not grid_expanded and expand_episode > 0 and episode >= expand_episode:
-            game.expand_grid(GRID_EXPANSION_FACTOR)
+        if config.GRID_EXPANSION_ENABLED and not grid_expanded and expand_episode > 0 and episode >= expand_episode:
+            game.expand_grid(config.GRID_EXPANSION_FACTOR)
             grid_expanded = True
 
             print(
                 f"--- Grid expanded by "
-                f"{round((GRID_EXPANSION_FACTOR - 1) * 100)}% "
+                f"{round((config.GRID_EXPANSION_FACTOR - 1) * 100)}% "
                 f"to {game.width}x{game.height} ---"
             )
 

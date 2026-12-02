@@ -2,7 +2,10 @@ death_loss = -30
 move_loss = -0.01
 apple_reward = 10
 
-epochs = 2000
+epochs = 5000
+
+GRID_EXPANSION_ENABLED = False
+GRID_EXPANSION_FACTOR = 1.2
 # Where to run training and inference:
 #   "auto" -> use the GPU if one is available, otherwise the CPU
 #   "gpu"  -> force the GPU (falls back to the CPU with a warning
