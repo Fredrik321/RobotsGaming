@@ -1,11 +1,12 @@
 
 import argparse
 import pygame
+import config
 
 from game import SnakeGame
 from agent import Agent
 
-model_path = "models/Kappa_Diamond/model.pth"
+model_path = "models/"+config.model_name+"/model.pth"
 
 
 def parse_args():

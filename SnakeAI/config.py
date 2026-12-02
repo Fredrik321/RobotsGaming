@@ -3,7 +3,7 @@ move_loss = -0.01
 apple_reward = 10
 
 epochs = 5000
-
+model_name = "Epsilon_Copper"
 GRID_EXPANSION_ENABLED = False
 GRID_EXPANSION_FACTOR = 1.2
 # Where to run training and inference:
