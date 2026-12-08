@@ -29,7 +29,9 @@ def parse_args():
 
 def play(device=None):
 
-    game = SnakeGame()
+    # Load the agent first: the checkpoint tells us which
+    # observation space the model was trained with, and the
+    # game has to produce the same kind of states
     agent = Agent(device=device)
 
     try:
@@ -37,8 +39,11 @@ def play(device=None):
     except FileNotFoundError:
         print("No trained model found!")
         print("Run train.py first.")
-        game.close()
         return
+
+    game = SnakeGame(state_mode=agent.state_mode)
+
+    print("State mode:", agent.state_mode)
 
     # Disable exploration
     agent.epsilon = 0

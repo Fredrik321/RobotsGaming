@@ -9,12 +9,23 @@ import torch.optim as optim
 import random
 from collections import deque
 
+import numpy as np
+
 import config
-from model import DQN
+from model import DQN, DQNCnn
 
 save_prefix = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa"]
 save_suffix = ["Gold", "Diamond", "Silver", "Iron", "Copper", "Bronze", "Tin", "Platinum", "Cobalt", "Nickel"]
 base_folder = "models"
+
+# Observation spaces the agent understands:
+#   "classic" -> 11-value feature vector (MLP)
+#   "compact" -> 24-value feature vector (MLP)
+#   "grid"    -> full board as 3 channels (CNN)
+VALID_STATE_MODES = ("classic", "compact", "grid")
+
+# Input sizes of the flat (MLP) observation modes
+STATE_SIZES = {"classic": 11, "compact": 24}
 
 
 def resolve_device(preference=None):
@@ -67,9 +78,9 @@ def resolve_device(preference=None):
 
 class Agent:
 
-    def __init__(self, device=None):
+    def __init__(self, device=None, state_mode=None, grid_shape=None):
 
-        self.gamma = 0.9
+        self.gamma = config.gamma
         self.epsilon = 1.0
         self.epsilon_min = 0.01
         self.epsilon_decay_steps = 100000
@@ -88,11 +99,58 @@ class Agent:
         # agent without training (e.g. play.py) leaves no empty folders
         self.model_folder = None
 
+        # Observation space this agent is built for.
+        # Falls back to the state_mode setting in config.py
+        if state_mode is not None:
+            self.state_mode = state_mode
+        else:
+            self.state_mode = config.state_mode
+
+        if self.state_mode not in VALID_STATE_MODES:
+            raise ValueError(
+                f"Unknown state mode '{self.state_mode}'. "
+                f"Use one of: {', '.join(VALID_STATE_MODES)}."
+            )
+
+        # Board size in cells (rows, cols).
+        # Only used by the 'grid' state mode
+        self.grid_shape = (
+            tuple(grid_shape) if grid_shape is not None else None
+        )
+
+        # Build the network that matches the observation space
+        self._build_models()
+
+        self.loss_function = nn.SmoothL1Loss()
+
+        self.steps_done = 0
+        self.learn_steps = 0
+
+    def _new_model(self):
+        """Create a fresh network for the current state mode."""
+
+        if self.state_mode == "grid":
+
+            # Default to the standard 30x30 board
+            grid_shape = (
+                self.grid_shape if self.grid_shape is not None
+                else (30, 30)
+            )
+
+            return DQNCnn(grid_shape=grid_shape).to(self.device)
+
+        return DQN(
+            input_size=STATE_SIZES[self.state_mode]
+        ).to(self.device)
+
+    def _build_models(self):
+        """(Re)create the main and target networks plus optimizer."""
+
         # Main network
-        self.model = DQN().to(self.device)
+        self.model = self._new_model()
 
         # Target network
-        self.target_model = DQN().to(self.device)
+        self.target_model = self._new_model()
         self.target_model.load_state_dict(
             self.model.state_dict()
         )
@@ -103,11 +161,6 @@ class Agent:
             self.model.parameters(),
             lr=self.learning_rate
         )
-
-        self.loss_function = nn.SmoothL1Loss()
-
-        self.steps_done = 0
-        self.learn_steps = 0
 
     def create_model_name(self):
 
@@ -128,7 +181,9 @@ class Agent:
             if random.random() < self.epsilon:
                 return random.randrange(3)
 
-        state_tensor = torch.tensor(
+        # Works for flat numpy states (classic/compact) and
+        # full-board states (grid) alike
+        state_tensor = torch.as_tensor(
             state,
             dtype=torch.float32,
             device=self.device
@@ -166,11 +221,12 @@ class Agent:
 
         states, actions, rewards, next_states, dones = zip(*batch)
 
-        states = torch.tensor(
-            states,
-            dtype=torch.float32,
-            device=self.device
-        )
+        # States are stored as numpy arrays, so stacking them
+        # first is much faster than torch.tensor(list-of-lists).
+        # Grid states are uint8 and become 0.0/1.0 after .float()
+        states = torch.from_numpy(
+            np.stack(states)
+        ).to(self.device).float()
 
         actions = torch.tensor(
             actions,
@@ -184,11 +240,9 @@ class Agent:
             device=self.device
         )
 
-        next_states = torch.tensor(
-            next_states,
-            dtype=torch.float32,
-            device=self.device
-        )
+        next_states = torch.from_numpy(
+            np.stack(next_states)
+        ).to(self.device).float()
 
         dones = torch.tensor(
             dones,
@@ -268,7 +322,9 @@ class Agent:
                 "optimizer_state_dict": self.optimizer.state_dict(),
                 "steps_done": self.steps_done,
                 "learn_steps": self.learn_steps,
-                "epsilon": self.epsilon
+                "epsilon": self.epsilon,
+                "state_mode": self.state_mode,
+                "grid_shape": self.grid_shape
             },
             pathname
         )
@@ -283,6 +339,33 @@ class Agent:
             map_location=self.device,
             weights_only=True
         )
+
+        # Adapt to the observation space this model was trained
+        # with. Older checkpoints without this info are 'classic'
+        checkpoint_mode = checkpoint.get("state_mode", "classic")
+
+        if checkpoint_mode not in VALID_STATE_MODES:
+            raise ValueError(
+                f"Checkpoint has unknown state mode '{checkpoint_mode}'."
+            )
+
+        checkpoint_grid = checkpoint.get("grid_shape")
+        checkpoint_grid = (
+            tuple(checkpoint_grid) if checkpoint_grid else None
+        )
+
+        # Rebuild the networks when the checkpoint does not match
+        # the agent's current state mode
+        if (
+            checkpoint_mode != self.state_mode
+            or checkpoint_grid != self.grid_shape
+        ):
+
+            self.state_mode = checkpoint_mode
+            self.grid_shape = checkpoint_grid
+            self._build_models()
+
+            print("Agent switched to state mode:", self.state_mode)
 
         self.model.load_state_dict(
             checkpoint["model_state_dict"]

@@ -36,10 +36,22 @@ def parse_args():
         help="Number of episodes to train."
     )
 
+    parser.add_argument(
+        "--state",
+        choices=["classic", "compact", "grid"],
+        default=None,
+        help="Observation space to train with: 'classic' (11 features), "
+             "'compact' (24 features) or 'grid' (full board + CNN). "
+             "Overrides the setting in config.py."
+    )
+
     return parser.parse_args()
 
 
-def plot_training(scores, average_scores, epsilon_history, filename):
+def plot_training(
+    scores, average_scores, epsilon_history, filename,
+    title="Snake DQN Training"
+):
 
     fig, (score_axis, epsilon_axis) = plt.subplots(
         2, 1, figsize=(10, 8)
@@ -51,7 +63,7 @@ def plot_training(scores, average_scores, epsilon_history, filename):
 
     score_axis.set_xlabel("Episode")
     score_axis.set_ylabel("Score")
-    score_axis.set_title("Snake DQN Training")
+    score_axis.set_title(title)
 
     score_axis.legend()
     score_axis.grid()
@@ -72,12 +84,29 @@ def plot_training(scores, average_scores, epsilon_history, filename):
 
 
 
-def train(device=None, episodes=config.epochs):
+def train(device=None, episodes=config.epochs, state_mode=None):
+
+    # Which observation space to use (CLI flag overrides config.py)
+    mode = (
+        state_mode if state_mode is not None else config.state_mode
+    )
+
+    if mode not in ("classic", "compact", "grid"):
+        raise ValueError(
+            f"Unknown state mode '{mode}'. "
+            "Use 'classic', 'compact' or 'grid'."
+        )
+
+    print("State mode:", mode)
 
     start_time = time.time()
 
-    game = SnakeGame()
-    agent = Agent(device=device)
+    game = SnakeGame(state_mode=mode)
+    agent = Agent(
+        device=device,
+        state_mode=mode,
+        grid_shape=game.grid_shape
+    )
 
     scores = []
     average_scores = []
@@ -86,9 +115,20 @@ def train(device=None, episodes=config.epochs):
     total_score = 0
     record = 0
 
-    # Expand the grid once this many episodes are done
+    # Expand the grid once this many episodes are done.
+    # The 'grid' state mode has a fixed network input shape,
+    # so the board cannot grow mid-training there
     expand_episode = episodes // 5
     grid_expanded = False
+    grid_expansion_active = (
+        config.GRID_EXPANSION_ENABLED and mode != "grid"
+    )
+
+    if config.GRID_EXPANSION_ENABLED and not grid_expansion_active:
+        print(
+            "NOTE: GRID_EXPANSION_ENABLED is ignored for the "
+            "'grid' state mode (the CNN expects a fixed board size)."
+        )
 
     for episode in range(1, episodes + 1):
 
@@ -152,11 +192,12 @@ def train(device=None, episodes=config.epochs):
                 scores,
                 average_scores,
                 epsilon_history,
-                "training.png"
+                "training.png",
+                title=f"Snake DQN Training - {mode} state"
             )
 
         # Expand the grid once 1/5 of the episodes have passed
-        if config.GRID_EXPANSION_ENABLED and not grid_expanded and expand_episode > 0 and episode >= expand_episode:
+        if grid_expansion_active and not grid_expanded and expand_episode > 0 and episode >= expand_episode:
             game.expand_grid(config.GRID_EXPANSION_FACTOR)
             grid_expanded = True
 
@@ -177,7 +218,8 @@ def train(device=None, episodes=config.epochs):
         scores,
         average_scores,
         epsilon_history,
-        os.path.join(agent.model_folder, "training.png")
+        os.path.join(agent.model_folder, "training.png"),
+        title=f"Snake DQN Training - {mode} state"
     )
 
     # Save the results and useful information about the training
@@ -185,11 +227,12 @@ def train(device=None, episodes=config.epochs):
         "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "training_duration_seconds": round(training_duration, 1),
         "episodes": episodes,
+        "state_mode": mode,
         "device": str(agent.device),
         "torch_version": torch.__version__,
         "model_architecture": str(agent.model),
         "grid": {
-            "expansion_factor": GRID_EXPANSION_FACTOR,
+            "expansion_factor": config.GRID_EXPANSION_FACTOR,
             "expanded_at_episode": expand_episode if grid_expanded else None,
             "final_size": f"{game.width}x{game.height}"
         },
@@ -223,6 +266,7 @@ def train(device=None, episodes=config.epochs):
     game.close()
 
     print("\nTraining finished!")
+    print("State mode:", mode)
     print("Best score:", record)
     print("Everything saved in:", agent.model_folder)
     print("  - model.pth     (model weights)")
@@ -236,5 +280,6 @@ if __name__ == "__main__":
 
     train(
         device=args.device,
-        episodes=args.episodes
+        episodes=args.episodes,
+        state_mode=args.state
     )
