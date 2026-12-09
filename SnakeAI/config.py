@@ -1,8 +1,8 @@
-death_loss = -30
+death_loss = -10
 move_loss = -0.01
 apple_reward = 10
 
-epochs = 5000
+epochs = 1500
 model_name = "Kappa_Tin"
 GRID_EXPANSION_ENABLED = False
 GRID_EXPANSION_FACTOR = 1.2
@@ -22,7 +22,7 @@ device = "auto"
 # longer planning horizon, which especially helps the 'grid'
 # mode avoid trapping itself. Keep this the same across runs
 # you want to compare!
-gamma = 0.9
+gamma = 0.99
 
 # What the agent is allowed to see (observation space):
 #   "classic" -> 11 booleans: danger one cell straight/right/left,
@@ -36,4 +36,4 @@ gamma = 0.9
 # Can also be picked per run:
 #   python train.py --state compact
 #   python train.py --state grid
-state_mode = "compact"
+state_mode = "grid"
