@@ -5,10 +5,12 @@ import random
 import numpy as np
 
 import config
+
 # Game settings
-WIDTH = 600
-HEIGHT = 600
-CELL_SIZE = 30
+# Target window size in pixels. The cell size adapts to the
+# board size (grid_size in config.py) so the window stays
+# roughly this big no matter how many cells the board has
+WINDOW_SIZE = 600
 
 BLACK = (20, 20, 20)
 GREEN = (0, 200, 0)
@@ -20,8 +22,31 @@ GRAY = (50, 50, 50)
 
 class SnakeGame:
 
-    def __init__(self, cell_size=CELL_SIZE, state_mode=None):
+    def __init__(
+        self,
+        cell_size=None,
+        state_mode=None,
+        grid_size=None
+    ):
         pygame.init()
+
+        # Board size in cells (the board is always square).
+        # Falls back to the grid_size setting in config.py
+        if grid_size is None:
+            grid_size = config.grid_size
+
+        # The snake starts 3 cells long, so the board needs
+        # at least 4x4 cells
+        if grid_size < 4:
+            raise ValueError(
+                f"Grid size must be at least 4, got {grid_size} "
+                "(the snake starts 3 cells long)."
+            )
+
+        # Pick a cell size that keeps the window a reasonable
+        # size, unless one is given explicitly
+        if cell_size is None:
+            cell_size = max(1, WINDOW_SIZE // grid_size)
 
         self.cell_size = cell_size
 
@@ -33,9 +58,10 @@ class SnakeGame:
         else:
             self.state_mode = config.state_mode
 
-        # Grid size (can grow during training, see expand_grid)
-        self.width = WIDTH
-        self.height = HEIGHT
+        # Grid size in pixels (can grow during training,
+        # see expand_grid)
+        self.width = grid_size * self.cell_size
+        self.height = grid_size * self.cell_size
 
         self.screen = None
         self.clock = pygame.time.Clock()
@@ -77,9 +103,16 @@ class SnakeGame:
 
     def reset(self):
 
-        # Start the snake in the middle of the grid
-        center_x = self.width // 2
-        center_y = self.height // 2
+        # Start the snake in the middle of the grid, snapped to
+        # a cell boundary so the head lines up with the food
+        # cells (the plain window centre is usually between
+        # two cells, and then food could never be reached)
+        center_x = (
+            (self.width // self.cell_size // 2) * self.cell_size
+        )
+        center_y = (
+            (self.height // self.cell_size // 2) * self.cell_size
+        )
 
         self.snake = [
             (center_x, center_y),

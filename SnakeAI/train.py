@@ -45,6 +45,15 @@ def parse_args():
              "Overrides the setting in config.py."
     )
 
+    parser.add_argument(
+        "--grid",
+        type=int,
+        default=None,
+        help="Board size in cells (square), e.g. --grid 5 for a "
+             "5x5 board. Overrides grid_size in config.py. "
+             "Must be at least 4."
+    )
+
     return parser.parse_args()
 
 
@@ -84,7 +93,12 @@ def plot_training(
 
 
 
-def train(device=None, episodes=config.epochs, state_mode=None):
+def train(
+    device=None,
+    episodes=config.epochs,
+    state_mode=None,
+    grid_size=None
+):
 
     # Which observation space to use (CLI flag overrides config.py)
     mode = (
@@ -101,11 +115,20 @@ def train(device=None, episodes=config.epochs, state_mode=None):
 
     start_time = time.time()
 
-    game = SnakeGame(state_mode=mode)
+    game = SnakeGame(state_mode=mode, grid_size=grid_size)
     agent = Agent(
         device=device,
         state_mode=mode,
         grid_shape=game.grid_shape
+    )
+
+    # Board size at the start of training, in cells
+    initial_grid = game.grid_shape
+
+    print(
+        f"Board: {initial_grid[0]}x{initial_grid[1]} cells "
+        f"({game.width}x{game.height} px, "
+        f"cell {game.cell_size} px)"
     )
 
     scores = []
@@ -232,9 +255,11 @@ def train(device=None, episodes=config.epochs, state_mode=None):
         "torch_version": torch.__version__,
         "model_architecture": str(agent.model),
         "grid": {
+            "initial_size_cells": f"{initial_grid[0]}x{initial_grid[1]}",
             "expansion_factor": config.GRID_EXPANSION_FACTOR,
             "expanded_at_episode": expand_episode if grid_expanded else None,
-            "final_size": f"{game.width}x{game.height}"
+            "final_size": f"{game.width}x{game.height}",
+            "final_size_cells": f"{game.grid_shape[0]}x{game.grid_shape[1]}"
         },
         "final": {
             "record_score": record,
@@ -281,5 +306,6 @@ if __name__ == "__main__":
     train(
         device=args.device,
         episodes=args.episodes,
-        state_mode=args.state
+        state_mode=args.state,
+        grid_size=args.grid
     )

@@ -41,9 +41,26 @@ def play(device=None):
         print("Run train.py first.")
         return
 
-    game = SnakeGame(state_mode=agent.state_mode)
+    # In 'grid' state mode the model's input shape fixes the
+    # board size, so the game must use the exact board the
+    # model was trained on. The other modes work on any board
+    # size, so there the grid_size setting in config.py is used
+    grid_size = (
+        agent.grid_shape[0]
+        if agent.grid_shape is not None else None
+    )
+
+    game = SnakeGame(
+        state_mode=agent.state_mode,
+        grid_size=grid_size
+    )
 
     print("State mode:", agent.state_mode)
+    print(
+        f"Board: {game.grid_shape[0]}x{game.grid_shape[1]} cells "
+        f"({game.width}x{game.height} px, "
+        f"cell {game.cell_size} px)"
+    )
 
     # Disable exploration
     agent.epsilon = 0
